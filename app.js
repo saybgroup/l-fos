@@ -11,7 +11,7 @@ const when = t => new Date(t).toLocaleString('en-GB', {day: 'numeric', month: 's
 const COLS = ['bars', 'forms', 'services', 'stock', 'offcuts', 'runs', 'revs', 'snaps', 'config'];
 const BASE = {id: 'main', name: 'New project', std: '2020', round: 25, keep: 500, kerf: 0, orderLen: 12000, tol: 2, clear: 25, type: 'T', order: L.ORDER, members: [], shapes: {}};
 const S = {}; COLS.forEach(c => S[c] = []);
-let db = null, mode = 'wait', ver = 0, undoing = [], busy = 0, failed = '';
+let signOutNow = null, db = null, cloud = false, mode = 'wait', ver = 0, undoing = [], busy = 0, failed = '';
 const cfg = () => Object.assign({}, BASE, S.config[0] || {});
 const pending = new Map(), working = new Set();
 function saveState() {
@@ -42,7 +42,11 @@ function push() {
     const done = () => { busy--; working.delete(k); };
     const go = n => (v ? db.doc(k).set(v) : db.doc(k).delete()).then(() => { failed = ''; done(); push(); }, e => {
       if (n < 6 && ['resource_exhausted', 'unavailable'].includes(e && e.code)) return setTimeout(() => go(n + 1), 600 * 2 ** n * (1 + Math.random()));
-      done(); failed = e && e.code === 'invalid_argument' ? 'Not saved: view only' : 'Not saved: ' + ((e && e.message) || 'storage unavailable'); toast('A change could not be saved. Keep this page open, and take a backup from Setup.'); saveState();
+      done();
+      if (e && ['resource_exhausted', 'unavailable', 'signed_out'].includes(e.code)) { /* keep the change and try again */
+        if (!pending.has(k)) pending.set(k, v); failed = e.code === 'signed_out' ? 'Not saved: signed out' : 'Not saved yet: no connection'; saveState(); if (e.code !== 'signed_out') setTimeout(push, 15000); return;
+      }
+      failed = e && e.code === 'invalid_argument' ? 'Not saved: view only' : 'Not saved: ' + ((e && e.message) || 'storage unavailable'); toast('A change could not be saved. Keep this page open, and take a backup from Setup.'); saveState();
     });
     go(0);
   }
@@ -50,7 +54,11 @@ function push() {
 }
 async function open() {
   const a = window.claude && claude.use ? await claude.use('db').catch(() => null) : null;
+  if (!a && !(window.claude && claude.use) && LfosCloud.on()) return openCloud();
   if (!a) { try { const o = JSON.parse(localStorage.getItem('lfos') || '{}'); COLS.forEach(c => S[c] = o[c] || []); } catch (e) {} mode = 'local'; ver++; saveState(); return start(); }
+  attach(a);
+}
+function attach(a) {
   db = a; const seen = new Set();
   const begin = () => { if (mode === 'wait') { mode = 'db'; ver++; saveState(); start(); } };
   const slow = setTimeout(() => { main.innerHTML = '<p class="empty">Your project is taking longer than usual to load. Check your connection; it will open by itself.</p>'; }, 10000);
@@ -60,8 +68,23 @@ async function open() {
     now.forEach((r, id) => { if (held(c + '/' + id)) return; const i = S[c].findIndex(x => x.id === id), v = Object.assign({}, r, {id}); if (i < 0) { S[c].push(v); ch = true; } else if (JSON.stringify(S[c][i]) !== JSON.stringify(v)) { S[c][i] = v; ch = true; } });
     if (!q.metadata.fromCache) seen.add(c);
     if (mode === 'wait') { if (seen.size === COLS.length) { clearTimeout(slow); begin(); } } else if (ch) { ver++; if (!main.contains(document.activeElement) || !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) render(); }
-  }, e => { clearTimeout(slow); failed = 'Storage stopped: ' + (e.code || ''); saveState(); if (mode === 'wait') main.innerHTML = '<p class="empty">Your project could not be opened just now. Reload the page to try again. Nothing has been lost.</p>'; }));
+  }, e => { clearTimeout(slow); failed = 'Storage stopped: ' + (e.code || ''); saveState(); if (mode === 'wait') main.innerHTML = `<p class="empty">Your project could not be opened just now. ${cloud ? esc(e.message) : 'Reload the page to try again. Nothing has been lost.'}</p>`; }));
 }
+/* The web copy: sign in, then use the online store. */
+function openCloud() {
+  cloud = true; const go = () => { main.innerHTML = '<p class="empty">Opening your project…</p>'; attach(LfosCloud.store(() => signInBox(() => { failed = ''; push(); db.sync(); }))); };
+  LfosCloud.session() ? go() : signInBox(go);
+}
+function signInBox(done) {
+  if ($('#signin')) return; const was = (LfosCloud.session() || signInBox.last || {}), first = mode === 'wait', d = document.createElement(first ? 'section' : 'dialog'); d.id = 'signin';
+  d.innerHTML = `<h2>${first ? 'Sign in to L-FOS' : 'Sign in again to keep saving'}</h2><p>Use your BuildTrace email and password.</p><form><label>Email<input id="si-email" type="email" autocomplete="username" required></label><label style="margin-top:12px">Password<input id="si-password" type="password" autocomplete="current-password" required></label><p class="red small" role="alert" id="si-msg" style="margin:10px 0 0"></p><div class="acts"><button>Sign in</button></div></form>`;
+  if (first) { main.innerHTML = ''; main.append(d); $('#save').textContent = 'Not signed in'; } else { document.body.append(d); d.addEventListener('cancel', e => e.preventDefault()); d.showModal(); }
+  $('#si-email').value = was.email || '';
+  d.querySelector('form').onsubmit = async e => { e.preventDefault(); const b = d.querySelector('button'); b.disabled = true; $('#si-msg').textContent = ''; try { const s = await LfosCloud.signIn($('#si-email').value, $('#si-password').value); if (signInBox.last && signInBox.last.id !== s.id && !first) return location.reload(); signInBox.last = s; d.remove(); done(); } catch (x) { $('#si-msg').textContent = x.message; b.disabled = false; } };
+}
+if (LfosCloud.on()) signInBox.last = LfosCloud.session();
+addEventListener('beforeunload', e => { if (cloud && pending.size + working.size) e.preventDefault(); });
+signOutNow = () => { if (pending.size + working.size) return toast('Some changes are still being saved. Wait a moment, then sign out.'); LfosCloud.signOut(); location.reload(); };
 $('#undo').onclick = () => { const u = undoing.pop(); if (u) { commit(u, 'undo'); toast('Last change undone'); } saveState(); };
 let tt; const toast = s => { const e = $('#toast'); e.textContent = s; e.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => e.style.display = 'none', 4500); };
 
@@ -411,6 +434,7 @@ function addBars(list, check) {
 ACT.allnotes = () => { D.member = $('#dmember').value.trim(); if (!D.member) return toast('Type the member name first.'); const l = D.notes.filter(n => !n.done && n.line); l.forEach(n => n.done = true); addBars(l.map(n => [n, L.recognise(n.line.pts, D.k)]), true); D.cur = null; side(); mark(); };
 
 /* ---------- setup ---------- */
+ACT.signout = () => signOutNow();
 VIEW.setup = (box, g) => {
   const codes = [...new Set([...Object.keys(L.SHAPES), ...Object.keys(g.shapes)])].sort();
   box.innerHTML = `<div class="head"><h1>Setup</h1></div><section><h2>Rules</h2><form id="rules"><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
@@ -418,7 +442,7 @@ VIEW.setup = (box, g) => {
   ${[['round', 'Round cutting lengths up to (mm)'], ['orderLen', 'Standard bar length (mm)'], ['keep', 'Shortest off-cut worth keeping (mm)'], ['kerf', 'Lost at each saw cut (mm)'], ['tol', 'Overlap allowed before a clash (mm)'], ['clear', 'Clear gap around pipes and sleeves (mm)']].map(f => `<label>${f[1]}<input id="s-${f[0]}" name="${f[0]}" type="number" min="0" step="any" required value="${esc(g[f[0]])}"></label>`).join('')}<label>Usual bar type letter<input id="s-type" name="type" value="${esc(g.type)}"></label>
   <label class="wide">Order of installation, first to last<input id="s-order" name="order" value="${esc(g.order.join(', '))}"></label><label class="wide">Order of members, first to last<input id="s-members" name="members" value="${esc(mems().join(', '))}"></label></div><div class="acts"><button>Save rules</button></div></form></section>
   <section><div class="head"><h2>Shape library</h2><button class="ghost" data-act="shape">Add or replace a code</button></div><p class="dim small">Codes without a sketch still get a cutting length. Add their sketch from your own copy of the standard.</p><div class="scroll"><table><thead><tr><th>Code</th><th>Shape</th><th>Cutting length</th></tr></thead><tbody>${codes.map(c => { const s = L.shapeOf(c, g); return `<tr data-act="shape" data-c="${esc(c)}" tabindex="0"><td><b>${esc(c)}</b>${s.own ? ' <span class="tag">Yours</span>' : ''}</td><td>${sketch({shape: c})}</td><td>${s.f ? esc(s.f) : 'Typed for each bar'}</td></tr>`; }).join('')}</tbody></table></div></section>
-  <section><h2>Project file</h2><p>Download a full copy of this project, or load one back.</p><div class="acts"><button class="ghost" data-act="backup">Download backup</button><label class="btn ghost" style="color:var(--ink)">Load backup<input type="file" id="restore" accept=".json" hidden></label><button class="link red" data-act="clear">Clear this project</button></div></section>`;
+  <section><h2>Project file</h2><p>Download a full copy of this project, or load one back.</p><div class="acts"><button class="ghost" data-act="backup">Download backup</button><label class="btn ghost" style="color:var(--ink)">Load backup<input type="file" id="restore" accept=".json" hidden></label><button class="link red" data-act="clear">Clear this project</button></div></section>${cloud ? `<section><h2>Account</h2><p>Signed in as <b>${esc((LfosCloud.session() || {}).email)}</b>. Your project opens on any computer where you sign in.</p><button class="ghost" data-act="signout">Sign out</button></section>` : ''}`;
   $('#rules').onsubmit = e => { e.preventDefault(); const o = {}; $$('input,select', e.target).forEach(i => o[i.name] = i.type === 'number' ? +i.value : i.value.trim()); ['order', 'members'].forEach(k => o[k] = [...new Set(o[k].split(',').map(x => x.trim()).filter(Boolean))]); if (!o.order.length) o.order = L.ORDER; setCfg(o); toast('Rules saved'); };
   $('#restore').onchange = async e => { try { const o = JSON.parse(await e.target.files[0].text()); if (!COLS.some(c => Array.isArray(o[c]) && o[c].length)) throw Error('it is not an L-FOS backup'); const ops = []; COLS.forEach(c => { const n = (Array.isArray(o[c]) ? o[c] : []).filter(r => r && /^[\w-]+$/.test(r.id)); S[c].forEach(r => n.some(x => x.id === r.id) || ops.push([c, r.id, null])); n.forEach(r => ops.push(put(c, r))); }); sure('Replace everything in this project with the backup?', 'Replace', () => { commit(ops); toast('Backup loaded'); }); } catch (x) { toast('That file was not loaded: ' + x.message); } };
 };
