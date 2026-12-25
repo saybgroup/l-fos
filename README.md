@@ -22,4 +22,8 @@ To run it on one computer without an account, empty the two values in `config.js
 - `pdf.min.js`, `pdf.worker.min.js` (pdfjs-dist 3.11.174, Apache 2.0) and `exceljs.min.js` (4.4.0, MIT): third-party libraries, unchanged.
 
 ## Check before fabricating
-The BS 8666 length formulas came from a supplier's chart, not from the standard. Check them against your own copy.
+Each bar carries its own shape code system: UK (BS 8666), South Africa (SANS 282) or US (typical bend shapes).
+- UK 2020 formulas come from suppliers' charts and UK 2005 formulas agree with a published detailing manual.
+- South African and US charts show shapes without length formulas, so those lengths are worked out from the bar geometry. Codes marked "Not confirmed" in the app have not been checked against a standard or a fabricator's table.
+
+Check lengths against your own copy of the standard.

@@ -50,7 +50,7 @@ test('clashes', () => {
   const c = L.clashes([b1, hit], [], cfg).list[0]; eq(c.hard, 5); eq(c.move, 11);
   const s = z => [{id: 'p', name: 'Pipe', od: 100, x1: 500, y1: -1000, z1: z, x2: 500, y2: 3000, z2: z}];
   eq(L.clashes([b1], s(0), cfg).list[0].hard, 5); const n = L.clashes([b1], s(70), cfg).list[0]; eq(n.hard, 0); eq(n.near, 5); eq(n.move, 13); eq(L.clashes([b1], s(90), cfg).list.length, 0);
-  eq(L.clashes([bar({id: 'x', shape: '48', A: 100, B: 100, C: 100})], [], cfg).skipped.length, 1);
+  eq(L.clashes([bar({id: 'x', shape: '98', A: 100, B: 100, C: 100, D: 100})], [], cfg).skipped.length, 1);
 });
 test('a bent leg clashes, not just the main bar', () => {
   const u = bar({id: 'u', shape: '21', A: 200, B: 1000, C: 200}); const o = L.outline(u, cfg).pts; eq(o.length, 4); ok(Math.abs(o[0][1] - 192) < 1e-6 && Math.abs(o[3][1] - 192) < 1e-6 && Math.abs(o[2][0] - 984) < 1e-6);
@@ -103,7 +103,38 @@ test('hooks in is 41, hooks out is 44', () => {
   const y = c => L.outline({dia: 16, shape: c, A: 300, B: 400, C: 900, D: 400, E: 300}, cfg).pts.map(p => p[0]); ok(Math.abs(Math.min(...y('41'))) < 1e-6); ok(Math.min(...y('44')) < -200);
 });
 test('legs too short to bend', () => {
-  eq(L.limits({dia: 16, shape: '21', A: 130, B: 1000, C: 200}, cfg).length, 0); eq(L.limits({dia: 16, shape: '21', A: 125, B: 1000, C: 200}, cfg).join(), 'A is 125, the least is 130');
+  eq(L.limits({dia: 16, shape: '21', A: 130, B: 1000, C: 200}, {std: '2005'}).length, 0); eq(L.limits({dia: 16, shape: '21', A: 130, B: 1000, C: 200}, cfg).join(), 'A is 130, the least is 140'); eq(L.limits({dia: 16, shape: '21', A: 125, B: 1000, C: 200}, {std: '2005'}).join(), 'A is 125, the least is 130');
   eq(L.limits({dia: 10, shape: '51', A: 400, B: 250, C: 120}, cfg).join(), 'C is 120, the least is 130'); eq(L.limits({dia: 10, shape: '51', A: 400, B: 125, C: 130}, cfg).join(), 'C is longer than B'); eq(L.limits({dia: 16, shape: '00', A: 50}, cfg).length, 0);
 });
 test('a sketch with a dimension missing is left out of the clash check', () => { const b = bar({id: 'x', shape: '26', A: 500, B: 300, C: 500}); eq(L.clashes([b], [], cfg).skipped.length, 1); eq(L.undrawn(b, cfg).join(), 'D'); eq(L.clashes([Object.assign(b, {D: 200})], [], cfg).skipped.length, 0); });
+
+/* A published South African schedule: size, scheduled length, code, dimensions. It rounds to 50 mm, so the sum is compared before rounding. */
+test('South African lengths agree with a published schedule', () => {
+  for (const x of 'Y25,3750,55,300,500,2400,500,300 Y16,6400,37,450,5980 Y16,5400,37,450,4995 Y16,3700,38,720,2350,720 Y20,1300,38,250,925,250 Y25,1950,37,350,1675 Y16,4150,39,2000,350,2000 Y20,3850,62,3040,290,810 Y16,7250,39,6950,130,250 Y12,2050,38,1660,285,165 Y12,950,38,695,155,155 Y20,2050,38,1715,165,250 Y12,1250,34,1140 Y16,2200,62,220,40,1955 R10,1250,60,200,350'.split(' ')) {
+    const [t, len, shape, A, B, C, D, E] = x.split(','), c = L.cutLength({sys: 'ZA', type: t[0], dia: +t.slice(1), shape, A, B, C, D, E}, cfg); ok(Math.abs(c.raw - len) <= 26, x + ' ' + c.raw);
+  }
+});
+test('US hooks agree with the Caltrans hook tables', () => {
+  const at = (d, shape, k, inch) => ok(Math.abs(L.bend({sys: 'US', dia: d, shape})[k] / 25.4 - inch) < 0.2, [d, shape, k].join());
+  at(12.7, '102', 'n', 6.75); at(19.1, '102', 'n', 10); at(28.7, '102', 'n', 15.75); at(43, '102', 'n', 24.75); at(12.7, '101', 'h', 6); at(25.4, '101', 'h', 11); at(28.7, '101', 'h', 14.75); at(43, '101', 'h', 25.75);
+  at(12.7, '202', 'n', 3.5); at(15.9, '202', 'n', 4.25); at(19.1, '202', 'n', 10); at(12.7, '202', 'm', 4.5); at(15.9, '202', 'm', 5.5); at(25.4, '202', 'm', 10.25);
+});
+test('a bar keeps the system it was scheduled in', () => {
+  const b = {dia: 16, shape: '51', A: 400, B: 300, C: 210}; const uk = L.cutLength(b, cfg).len; eq(L.cutLength(b, {...cfg, sys: 'US'}).len, uk); eq(L.cutLength({...b, sys: 'UK'}, cfg).len, uk);
+  ok(L.cutLength({...b, sys: 'ZA', R: 100}, cfg).len < uk); ok(L.cutLength({...b, sys: 'US'}, cfg).err); eq(L.cutLength(b, cfg).note, ''); ok(L.cutLength({dia: 16, shape: '60', A: 400, B: 300, sys: 'ZA'}, cfg).note);
+  eq(L.compare({bars: [bar({id: '1'})], forms: [], services: []}, {bars: [bar({id: '1', sys: 'ZA'})], forms: [], services: []}, cfg).bars.length, 1);
+  const own = {...cfg, shapes: {'51': {f: 'A'}}}; eq(L.shapeOf('51', own, 'UK').f, 'A'); eq(L.shapeOf('51', own, 'ZA').own, false); eq(L.shapeOf('constructor', cfg, 'UK'), null);
+});
+test('shape 47 in the 2020 edition', () => eq(len({shape: '47', A: 500, B: 300, C: 150}).raw, 1000 + 300 + 300 + 230 - 96 - 96));
+test('drawn South African and US shapes are as long as their formulas say', () => {
+  for (const sys of ['ZA', 'US']) for (const c in L.SYSTEMS[sys].shapes) { const s = L.shapeOf(c, cfg, sys); if (!s.path || !s.f || /s/.test(s.path) || /-?135/.test(s.path) || (sys === 'ZA' && c === '51')) continue;
+    const o = {sys, dia: 16, shape: c, A: 700, B: 500, C: 600, D: 450, E: 420, F: 400}, v = L.bend(o), p = L.outline(o, cfg).pts, a = []; let sum = 0;
+    for (let i = 0; i + 1 < p.length; i++) { sum += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); a.push(Math.atan2(p[i + 1][1] - p[i][1], p[i + 1][0] - p[i][0])); }
+    for (let i = 0; i + 1 < a.length; i++) { const t = Math.abs(Math.atan2(Math.sin(a[i + 1] - a[i]), Math.cos(a[i + 1] - a[i]))); if (t > 1.5 && t < 1.6) sum -= (v.r + 8) * (2 - Math.PI / 2); }
+    ok(Math.abs(sum - L.cutLength(o, cfg).raw) < 25, sys + ' ' + c + ' ' + sum + ' ' + L.cutLength(o, cfg).raw); }
+});
+test('US sizes and other systems in a table and a drawing', () => {
+  const t = L.readTable([['Member', 'Mark', 'Size', 'No. in each', 'Shape code', 'B', 'C', 'D', 'H'], ['F1', '1', '#5', '4', '117', '300', '900', '300', ''], ['F1', '2', 'Y16', '4', '38 (SA)', '900', '300', '', '']], 'US').bars; eq(t[0].dia, 15.9); eq(t[0].sys, 'US'); eq(L.sizeName(15.9), '#5'); eq(t[1].sys, 'ZA'); eq(t[1].shape, '38');
+  eq(L.readTable([['Member', 'Mark', 'Size', 'No. in each', 'Shape code', 'A'], ['F1', '1', 'T16', '4', '00', '300']]).bars[0].sys, undefined);
+  const u = [[0, 30], [0, 0], [400, 0], [400, 30]], z = L.recognise(u, 10, 'ZA'), s = L.recognise(u, 10, 'US'); eq([z.shape, z.A, z.B, z.C].join(), '38,300,4000,300'); eq([s.shape, s.B, s.C, s.D].join(), '117,300,4000,300'); eq(L.recognise([[0, 0], [100, 0], [100, 50]], 10, 'ZA').B, 1000);
+});

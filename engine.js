@@ -7,13 +7,18 @@ const SIZES = [6, 8, 10, 12, 16, 20, 25, 32, 40, 50];
 const MASS = {6: 0.222, 8: 0.395, 10: 0.616, 12: 0.888, 16: 1.579, 20: 2.466, 25: 3.854, 32: 6.313, 40: 9.864, 50: 15.413};
 /* Minimum scheduling radius for each bar size (BS 8666, table 2). */
 const RADIUS = {6: 12, 8: 16, 10: 20, 12: 24, 16: 32, 20: 70, 25: 87, 32: 112, 40: 140, 50: 175};
-const DIMS = ['A', 'B', 'C', 'D', 'E', 'F', 'R'];
+/* US bars #3 to #18, kept by their real diameter in mm so they never mix with metric sizes (ASTM A615). */
+const US_BARS = {9.5: ['#3', 0.560], 12.7: ['#4', 0.994], 15.9: ['#5', 1.552], 19.1: ['#6', 2.235], 22.2: ['#7', 3.042], 25.4: ['#8', 3.973], 28.7: ['#9', 5.060], 32.3: ['#10', 6.404], 35.8: ['#11', 7.907], 43: ['#14', 11.38], 57.3: ['#18', 20.24]};
+const US_SIZES = Object.keys(US_BARS).map(Number).sort((a, b) => a - b);
+US_SIZES.forEach(d => MASS[d] = US_BARS[d][1]);
+const sizeName = (d, unit) => US_BARS[d] ? US_BARS[d][0] : d + (unit ? ' mm' : '');
+const DIMS = ['A', 'B', 'C', 'D', 'E', 'F', 'H', 'R'];
 const ORDER = ['B1', 'B2', 'B3', 'B4', 'Starter', 'V', 'H', 'Link', 'Chair', 'T4', 'T3', 'T2', 'T1', 'Other'];
 
 /* Shape library. f = length formula; f05 = the 2005 edition's formula where it differs.
    path = how to draw the bar: leg letters with the turn (degrees) between them. '*' marks the main leg,
    's' is the slope given by the offset D over the sloping leg B ('s:CA' uses C over A instead), '~B' is a half circle
-   of outside diameter B ('~r' uses the smallest bend radius), 'OA' is a full circle. A path that ends in a turn is a closed link.
+   of outside diameter B ('~r' uses the smallest bend radius, '-~r' turns the other way), 'n', 'm' and 'h' are the tails of 90, 135 and 180 degree hooks, 'OA' is a full circle. A path that ends in a turn is a closed link.
    A code with no path has a length formula but no sketch yet. */
 const SHAPES = {
   '00': {f: 'A', path: '*A'},
@@ -41,10 +46,10 @@ const SHAPES = {
   '41': {f: 'A+B+C+D+E-2r-4d', path: 'A 90 B 90 *C 90 D 90 E'},
   '44': {f: 'A+B+C+D+E-2r-4d', path: 'A -90 B 90 *C 90 D -90 E'},
   '46': {f: 'A+2B+C+E', path: 'A s B -s *C -s B s E', use: 'ABCDE'},
-  '47': {f: '', f05: '2A+B+2C+1.5r-3d', path: 'C ~r A 90 *B 90 A ~r C'},
-  '48': {f: '2A+B+2C-r-2d', f05: ''},
+  '47': {f: '2A+B+2C+2q-3r-6d', f05: '2A+B+2C+1.5r-3d', path: 'C ~r A 90 *B 90 A ~r C'},
+  '48': {f: '2A+B+2C-r-2d', f05: '', path: 'C 135 A 90 *B 90 A 135 C'},
   '51': {f: '2A+2B+2C-2.5r-5d', path: '*A 90 B 90 A 90 B'},
-  '52': {f: '2A+2B+2C-1.5r-3d', f05: ''},
+  '52': {f: '2A+2B+2C-1.5r-3d', f05: '', path: 'C 135 B 90 A 90 *B 90 A 135 C'},
   '56': {f: 'A+B+C+D+2E-1.5r-3d', f05: 'A+B+C+D+2E-2.5r-5d', path: '*A 180 -s:BD D s:BD C 90 B 90'},
   '63': {f: '2A+3B+2C-3r-6d', path: '*B 90 A 90 B 90 A 90'},
   '64': {f: 'A+B+C+2D+E+F-3r-6d', path: 'A 90 B 90 *C 90 D 90 E 90 D 90 F'},
@@ -55,13 +60,135 @@ const SHAPES = {
   '99': {f: ''}
 };
 
+/* South African chart. The chart gives dimensions but no lengths, so these follow the bar's geometry with the end
+   allowances n (90 degree end) and h (hook) from a South African supplier's SANS 282 table. ok = agrees with a
+   published South African schedule; every other code is marked as not confirmed. */
+const ZA = {
+  '20': {f: 'A', path: '*A', ok: 1},
+  '32': {f: 'A+h', path: '*A ~r h'},
+  '33': {f: 'A+2h', path: 'h ~r *A ~r h'},
+  '34': {f: 'A+n', path: '*A 90 n', ok: 1},
+  '35': {f: 'A+2n', path: 'n 90 *A 90 n'},
+  '37': {f: 'A+B-0.5r-d', path: 'A 90 *B', ok: 1},
+  '38': {f: 'A+B+C-r-2d', path: 'A 90 *B 90 C', ok: 1},
+  '39': {f: 'A+0.57B+C-1.6d', path: '*A ~B C', ok: 1},
+  '41': {f: 'A+B+C', path: '*A s B -s C', use: 'ABCD'},
+  '42': {f: 'A+B+C+n', path: 'A s B -s *C -90 n', use: 'ABCD'},
+  '43': {f: 'A+2B+C+E', path: 'A -s B s *C s B -s E', use: 'ABCDE'},
+  '45': {f: 'A+B+C-0.5r-d', path: 'A -s:DA *B -90 C'},
+  '48': {f: 'A+B+C', path: '*A s B -s 90 C', use: 'ABCD'},
+  '49': {f: 'A+B+C', path: 'A s:DA *C s:EB B'},
+  '51': {f: 'A+B-0.43R-1.2d', path: 'A 90 *B', use: 'ABR'},
+  '52': {f: 'A+B+C+D-1.5r-3d', path: 'A 90 B 90 *C 90 D'},
+  '53': {f: 'A+B+C+D+E-2r-4d', path: 'A -90 B 90 *C 90 D -90 E'},
+  '54': {f: 'A+B+C-r-2d', path: 'A 90 *B -90 C'},
+  '55': {f: 'A+B+C+D+E-2r-4d', path: 'A 90 B 90 *C 90 D 90 E', ok: 1},
+  '60': {f: '2A+2B-1.5r-3d+2n', path: 'n 90 B 90 A 90 *B 90 A 90 n'},
+  '62': {f: 'A+C', path: '*C s:BA A', ok: 1},
+  '65': {f: 'A', use: 'AR'},
+  '72': {f: '2A+B-r-2d+2h', path: 'h ~r A 90 *B 90 A ~r h'},
+  '73': {f: '2A+B+E-1.5r-3d+n', path: 'E 90 A 90 *B 90 A 90 n'},
+  '74': {f: '2A+3B-2r-4d+2n', path: 'n 90 B 90 A 90 *B 90 A 90 B 90 n'},
+  '75': {f: 'A+B+C+2D+E-2.5r-5d+n', path: 'A 90 B 90 *C 90 D 90 E 90 D 90 n'},
+  '81': {f: ''},
+  '83': {f: 'A+2B+C+D-2r-4d'},
+  '85': {f: 'A+B+0.57C+D-0.5r-2.6d', path: 'A 90 *B ~C D'},
+  '86': {f: 'C/B*pi*(A+d)'},
+  '99': {f: ''}
+};
+/* US typical bend shapes. Dimensions are out to out. b = length lost at a 90 degree bend; n, m, h = length added by a
+   standard 90, 135 or 180 degree hook. A and G on the chart are those hooks, so they are not typed. */
+const US = {
+  'Straight': {f: 'B', path: '*B', ok: 1},
+  '101': {f: 'B+2h', path: 'h ~r *B ~r h'},
+  '102': {f: 'B+2n', path: 'n 90 *B 90 n'},
+  '103': {f: 'B+C+D+E+F+2h', path: 'h -~r B -s:HC C s:HC *D s:HE E -s:HE F -~r h'},
+  '104': {f: 'B+C+D+E+F+2n', path: 'n -90 B -s:HC C s:HC *D s:HE E -s:HE F -90 n'},
+  '105': {f: 'B+C+D+2h', path: 'h -~r B -s:HC C s:HC *D ~r h'},
+  '106': {f: 'B+C+D+2n', path: 'n -90 B -s:HC C s:HC *D 90 n'},
+  '107': {f: 'C+D+E+2h', path: 'h -~r C s:HC *D s:HE E -~r h'},
+  '108': {f: 'B+2n', path: 'n 90 *B -90 n'},
+  '109': {f: 'B'}, '110': {f: 'B+C+D'}, '111': {f: 'B+C+D+h'},
+  '112': {f: 'B+C+D+h-b', path: 'h -~r B -90 *C -s:HD D'},
+  '113': {f: 'B+C+D+h'},
+  '114': {f: 'B+C+D+E+F', path: 'B 90 -s:HC C s:HC *D s:HE E 90 -s:HE F'},
+  '115': {f: ''},
+  '116': {f: 'B+C+D+n-b', path: 'n -90 B -90 *C -s:HD D'},
+  '117': {f: 'B+C+D-2b', path: 'B 90 *C 90 D'},
+  '118': {f: 'B+C+h-b', path: 'h ~r *B -90 C'},
+  '119': {f: 'B+C+D', path: 'B s:HB *C -s:HD D'},
+  '120': {f: 'B+C+D-2b', path: 'B 90 *C -90 D'},
+  '121': {f: 'B+C+D+h-2b', path: 'h ~r B 90 *C 180 -s:HD D'},
+  '122': {f: 'B+C+D+E+F+2h', path: 'h -~r B -s:HC C s:HC *D s:HE E -s:HE F -~r h'},
+  '123': {f: 'B+C+D+E+F+2n', path: 'n -90 B -s:HC C s:HC *D s:HE E -s:HE F -90 n'},
+  '124': {f: 'B+2h', path: 'h -~r *B ~r h'},
+  '125': {f: ''}, '126': {f: 'B+C+D+E+F-4b'},
+  '127': {f: 'B+C+D+2n', path: 'n -90 B -s:HC C s:HC *D -90 n'},
+  '128': {f: 'B+C+D+2h', path: 'h -~r B -s:HC C s:HC *D -~r h'},
+  '129': {f: 'B+C+D', path: 'B s:HB *C -s:HD D'},
+  '130': {f: 'B+C+h-b', path: 'B 180 -s:HB *C ~r h'},
+  '131': {f: 'B+C+D', path: 'B -s:HC C s:HC *D'},
+  '132': {f: 'B+C+h'}, '133': {f: 'B+C+D+2h'},
+  '134': {f: 'B+C+D+E+F+n-2b', path: 'n 90 B 90 C 90 *D s:HE E -s:HE F'},
+  '135': {f: 'B+C+D+E+n-b', path: 'n 90 B 90 *C s:HD D -s:HD E'},
+  '136': {f: 'B+C+D+E+F-4b', path: 'B 90 C 90 *D 90 E -90 F'},
+  '137': {f: 'B+C+D+E+F-4b', path: 'B -90 C 90 *D 90 E -90 F'},
+  '138': {f: 'B+2h'}, '139': {f: 'B+C+D+E+F-4b'},
+  '201': {f: 'B+C+D+2m-2b', path: 'm -135 B 90 *C 90 D -135 m'},
+  '202': {f: 'B+C+D+2m-2b', path: 'm 135 B 90 *C 90 D -135 m'},
+  '203': {f: 'B+C+D+2m-2b', path: 'm 135 B 90 *C 90 D 135 m'},
+  '204': {f: 'B+C+D+2n-2b', path: 'n -90 B 90 *C 90 D -90 n'},
+  '205': {f: 'B+C+D+2n-2b', path: 'n 90 B 90 *C 90 D -90 n'},
+  '206': {f: 'B+C+D+2n-2b', path: 'n 90 B 90 *C 90 D 90 n'},
+  '207': {f: 'B+C+D+2h-2b', path: 'h -~r B 90 *C 90 D -~r h'},
+  '208': {f: 'B+C+D+2h-2b', path: 'h ~r B 90 *C 90 D -~r h'},
+  '209': {f: 'B+C+D+2h-2b', path: 'h ~r B 90 *C 90 D ~r h'},
+  '210': {f: 'B+C+D-2b', path: 'B 90 *C 90 D'},
+  '211': {f: 'B'}, '212': {f: 'B+2n'},
+  '213': {f: 'B+C+D+2h-b', path: 'h ~r B s:HC C 180 -s:HC *D ~r h'},
+  '214': {f: ''},
+  '215': {f: 'B+2n', path: 'n 90 *B 90 n'},
+  '301': {f: 'B+C+D+E+2m-3b', path: 'm 135 B 90 C 90 *D 90 E 135 m'},
+  '302': {f: 'B+C+D+E+2n-3b', path: 'n 90 B 90 C 90 *D 90 E 90 n'},
+  '303': {f: 'B+C+2n'}, '304': {f: ''},
+  '305': {f: 'B+h+n', path: 'h -~r *B -90 n'},
+  '306': {f: 'B+C+D+E+n+m-3b', path: 'n 90 B 90 C 90 *D 90 E 135 m'},
+  '307': {f: 'B+C+D+E+2n-3b', path: 'n 90 B 90 *C 180 -s:HD D s:HD E 90 n'},
+  '309': {f: 'B+m+n', path: 'm -135 *B -90 n'},
+  '310': {f: ''},
+  '311': {f: 'B+C+D+E+F+2n-2b', path: 'n 90 B s:HC C 90 -s:HC D 90 *E 90 F 90 n'},
+  '312': {f: 'B+2m', path: 'm -135 *B -135 m'},
+  '313': {f: ''}, '314': {f: ''}, '315': {f: 'B+C+D+E+F+n-b'}, '316': {f: ''},
+  '317': {f: 'B+2h', path: 'h -~r *B -~r h'},
+  '400': {f: ''}, '403': {f: ''},
+  '99': {f: ''}
+};
+/* A bar belongs to the system it was scheduled in. Bars saved before there was a choice have no sys and are UK. */
+const SYSTEMS = {
+  UK: {name: 'UK (BS 8666)', short: 'UK', shapes: SHAPES, straight: '00'},
+  ZA: {name: 'South Africa (SANS 282)', short: 'SA', shapes: ZA, straight: '20', note: 'The South African chart gives no length formula. This one is worked out from the bar geometry and has not been checked against SANS 282.'},
+  US: {name: 'US (typical bend shapes)', short: 'US', shapes: US, straight: 'Straight', note: 'The US chart gives no length formula. This one is worked out from the bar geometry with standard hooks. Check it against your fabricator\'s bend table.'}
+};
+const sysOf = b => SYSTEMS[b && b.sys] ? b.sys : 'UK';
+/* Bend and hook sizes for one bar: r inside radius, b lost at a right angle, n / m / h added by a 90 / 135 / 180 degree end, q hook width. */
+const HOOK_Q = {6: 45, 8: 60, 10: 70, 12: 85, 16: 115, 20: 200, 25: 250, 32: 320, 40: 400};
+const ZA_N = {6: 100, 8: 100, 10: 100, 12: 100, 16: 120, 20: 140, 25: 180, 32: 220, 40: 260}, ZA_H = {6: 100, 8: 100, 10: 120, 12: 160, 16: 200, 20: 240, 25: 300, 32: 400, 40: 480};
+function bend(bar) {
+  const d = +bar.dia, sys = sysOf(bar);
+  if (!d) return {};
+  if (sys === 'UK') return {d, r: RADIUS[d], q: HOOK_Q[d], b: RADIUS[d] / 2 + d};
+  if (sys === 'ZA') { const r = (/^R$/i.test(bar.type || '') ? 2 : 3) * d; return {d, r, b: r / 2 + d, n: ZA_N[d], h: ZA_H[d]}; }
+  const small = d < 16.1, stir = /^[23]/.test(bar.shape || ''), main = d * (d < 26 ? 3 : d < 40 ? 4 : 5), r = stir ? d * (small ? 2 : 3) : main, arc = (R, t) => t * (R + d / 2) - (R + d);
+  return {d, r, b: 2 * (r + d) - Math.PI / 2 * (r + d / 2), n: (stir && small ? Math.max(6 * d, 76) : 12 * d) + arc(r, Math.PI / 2), m: Math.max(6 * d, 76) + arc(r, Math.PI * 0.75), h: Math.max(4 * d, 64) + arc(main, Math.PI)};
+}
+
 /* ---- formulas: a small arithmetic reader, so typed formulas never run as code ---- */
 const cache = new Map();
 function parse(src) {
   if (cache.has(src)) return cache.get(src);
-  const t = String(src).replace(/\s+/g, '').match(/\d+\.?\d*|\.\d+|pi|[A-FRrd]|[-+*/()]|./g) || [];
+  const t = String(src).replace(/\s+/g, '').match(/\d+\.?\d*|\.\d+|pi|[A-FHRrdbnmhq]|[-+*/()]|./g) || [];
   let i = 0;
-  const starts = x => x === '(' || x === 'pi' || /^([A-FRrd]|\d.*|\..+)$/.test(x || '');
+  const starts = x => x === '(' || x === 'pi' || /^([A-FHRrdbnmhq]|\d.*|\..+)$/.test(x || '');
   const add = () => { let a = mul(); while (t[i] === '+' || t[i] === '-') { const o = t[i++], l = a, r = mul(); a = o === '+' ? v => l(v) + r(v) : v => l(v) - r(v); } return a; };
   const mul = () => {
     let a = un();
@@ -77,7 +204,7 @@ function parse(src) {
     if (x === '(') { const a = add(); if (t[i++] !== ')') throw Error('A bracket is not closed'); return a; }
     if (x === 'pi') return () => Math.PI;
     if (/^[\d.]+$/.test(x || '')) { const n = parseFloat(x); return () => n; }
-    if (/^[A-FRrd]$/.test(x || '')) return v => +v[x] || 0;
+    if (/^[A-FHRrdbnmhq]$/.test(x || '')) return v => +v[x] || 0;
     throw Error(x ? 'Cannot read "' + x + '"' : 'The formula ends too early');
   };
   const fn = add();
@@ -86,45 +213,49 @@ function parse(src) {
   return fn;
 }
 
-function shapeOf(code, cfg) {
-  const own = cfg && cfg.shapes && cfg.shapes[code], b = SHAPES[code];
+const ownKey = (code, sys) => (sys && sys !== 'UK' ? sys + ':' : '') + code;
+function shapeOf(code, cfg, sys) {
+  const S = SYSTEMS[sys] || SYSTEMS.UK, own = cfg && cfg.shapes && cfg.shapes[ownKey(code, sys)], b = Object.prototype.hasOwnProperty.call(S.shapes, code) ? S.shapes[code] : null;
   if (!own && !b) return null;
   const f = own ? own.f : (cfg && cfg.std === '2005' && b.f05 !== undefined ? b.f05 : b.f);
   const path = own ? own.path || '' : b.path || '';
   const use = DIMS.filter(k => (own ? '' : b.use || '').includes(k) || (f || '').replace(/pi/g, '').includes(k) || path.includes(k));
-  return {code, f, path, use, own: !!own};
+  return {code, f, path, use, own: !!own, note: own || !f || b.ok ? '' : S.note || ''};
 }
 const pad = c => { c = String(c == null ? '' : c).trim(); return /^\d$/.test(c) ? '0' + c : c; };
 
 /* Cutting length of one bar. {len, raw, err} */
 function cutLength(b, cfg) {
   if (+b.manual > 0) return {len: +b.manual, raw: +b.manual, by: 'typed'};
-  const s = shapeOf(pad(b.shape), cfg);
+  const s = shapeOf(pad(b.shape), cfg, b.sys);
   if (!s) return {len: 0, err: 'Shape code ' + (b.shape || 'missing') + ' is not in the library'};
   if (!s.f) return {len: 0, err: 'Shape ' + s.code + ' needs a typed cutting length'};
   const d = +b.dia, need = s.use.filter(k => s.f.replace(/pi/g, '').includes(k) && !(+b[k] > 0));
-  if (!RADIUS[d]) return {len: 0, err: 'Bar size is missing'};
+  if (!d) return {len: 0, err: 'Bar size is missing'};
   if (need.length) return {len: 0, err: 'Dimension ' + need.join(', ') + ' is missing'};
-  const v = {d, r: RADIUS[d]};
+  const v = bend(b), lacks = s.f.replace(/pi/g, '').match(/[rbnmhq]/g);
+  if (!MASS[d] || (lacks && lacks.some(k => !(v[k] > 0)))) return {len: 0, err: 'This shape has no bend sizes for bar size ' + sizeName(d) + ', so type the cutting length'};
   DIMS.forEach(k => v[k] = +b[k] || 0);
   let raw;
   /* A helix with a pitch over a fifth of its diameter is measurably longer than its flat turns. */
-  const f = s.code === '77' && !s.own && v.B > v.A / 5 ? null : s.f;
+  const f = s.code === '77' && sysOf(b) === 'UK' && !s.own && v.B > v.A / 5 ? null : s.f;
   try { raw = f ? parse(f)(v) : v.C * Math.hypot(Math.PI * (v.A - d), v.B); } catch (e) { return {len: 0, err: 'Formula: ' + e.message}; }
+  if (s.code === '86' && sysOf(b) === 'ZA' && !s.own) raw = v.C / v.B * Math.hypot(Math.PI * (v.A + d), v.B);
   if (!(raw > 0)) return {len: 0, err: 'The dimensions are too small for this shape'};
   const step = cfg && cfg.round !== undefined ? +cfg.round : 25;
-  return {len: step > 0 ? Math.ceil(raw / step - 1e-9) * step : Math.round(raw), raw};
+  return {len: step > 0 ? Math.ceil(raw / step - 1e-9) * step : Math.round(raw), raw, note: s.note};
 }
 
-/* Dimensions too short to bend. PROJ: smallest end projection, [general, links]. ENDS: the free ends of each shape.
+/* Dimensions too short to bend. PROJ: smallest end projection, [general, links], PROJ20 where the 2020 edition differs. ENDS: the free ends of each shape.
    MID: legs between two square bends, which need 4d of straight bar. Advice only: it never changes a cutting length. */
 const PROJ = {6: [110, 110], 8: [115, 115], 10: [120, 130], 12: [125, 160], 16: [130, 210], 20: [190, 290], 25: [240, 365], 32: [305, 465], 40: [380, 580], 50: [475, 725]};
 const ENDS = {11: 'AB', 12: 'AB', 13: 'AC', 14: 'AC', 15: 'AC', 21: 'AC', 22: 'AD', 23: 'AC', 25: 'AB', 26: 'AC', 27: 'AC', 28: 'AC', 29: 'AC', 31: 'AD', 32: 'AD', 33: 'C', 34: 'AE', 35: 'AE', 36: 'AD', 41: 'AE', 44: 'AE', 46: 'AE', 47: 'C', 51: 'C', 56: 'E', 63: 'C', 64: 'AF', 98: 'CD'};
 const MID = {21: 'B', 23: 'B', 31: 'BC', 32: 'BC', 36: 'C', 41: 'BCD', 44: 'BCD', 51: 'AB', 63: 'AB'};
+const PROJ20 = {12: [125, 155], 16: [140, 210], 25: [235, 365]};
 function limits(b, cfg) {
-  const s = shapeOf(pad(b.shape), cfg), d = +b.dia, r = RADIUS[d], c = s && s.code, lo = {}, out = []; if (!s || s.own || !r) return out;
+  const s = shapeOf(pad(b.shape), cfg, b.sys), d = +b.dia, r = RADIUS[d], c = s && s.code, lo = {}, out = []; if (!s || s.own || !r || sysOf(b) !== 'UK') return out;
   const min = (k, v) => lo[k] = Math.max(lo[k] || 0, v), v = k => +b[k] || 0;
-  [...(ENDS[c] || '')].forEach(k => min(k, PROJ[d][c === '51' || c === '63' ? 1 : 0]));
+  [...(ENDS[c] || '')].forEach(k => min(k, ((!cfg || cfg.std !== '2005') && PROJ20[d] || PROJ[d])[c === '51' || c === '63' ? 1 : 0]));
   [...(MID[c] || '')].forEach(k => min(k, 2 * r + 6 * d));
   if (c === '12' && v('R')) { min('R', r); min('A', v('R') + 6 * d); min('B', v('R') + 6 * d); }
   if (c === '13') { min('B', 2 * (r + d)); min('A', v('B') / 2 + 5 * d); min('C', v('B') / 2 + 5 * d); }
@@ -279,24 +410,26 @@ function planAll(bars, offcuts, stock, cfg) {
 /* ---- geometry ---- */
 /* Centre line of a bar in its own plane, main leg starting at 0,0 and running along +u. null when the code has no path. */
 function outline(b, cfg) {
-  const s = shapeOf(pad(b.shape), cfg); if (!s || !s.path) return null;
+  const s = shapeOf(pad(b.shape), cfg, b.sys); if (!s || !s.path) return null;
   const d = +b.dia || 0, tk = s.path.trim().split(/\s+/), P = [[0, 0]], lab = []; let a = 0, x = 0, y = 0, main = null;
-  const half = k => k === 'r' ? (RADIUS[d] || 14) + d : (+b[k] || 0) / 2;
-  const cut = t => /^-?90$/.test(t || '') ? d / 2 : /^~/.test(t || '') ? half(t[1]) : 0, end = tk[tk.length - 1];
-  const shut = /^(-?90|~[A-Fr])$/.test(end) ? end : s.path.trim() === '*A 90 B 90 A 90 B' ? '90' : '';
+  const V = d ? bend(b) : {}, rb = V.r || 14, tail = {n: d ? V.n + V.b : 42, m: d ? Math.max(6 * d, 76) + rb + d : 38, h: d ? V.h - Math.PI * (rb + d / 2) + 2 * (rb + d) : 44};
+  const half = k => k === 'r' ? rb + d : (+b[k] || 0) / 2;
+  const cut = t => /^-?90$/.test(t || '') ? d / 2 : /^-?~/.test(t || '') ? half(t.slice(-1)) : 0, end = tk[tk.length - 1];
+  const shut = /^(-?90|~[A-FHr])$/.test(end) ? end : s.path.trim() === '*A 90 B 90 A 90 B' ? '90' : '';
   const slope = t => { const [, D, B] = t.match(/:(.)(.)$/) || [0, 'D', 'B'], q = +b[D] / +b[B]; return q > 0 && q < 1 ? Math.asin(q) : Math.PI / 6; };
   tk.forEach((t, i) => {
     const m = t[0] === '*', k = t.replace('*', '');
-    if (/^[A-F]$/.test(k)) {
-      const L = Math.max(0, (+b[k] || 0) - cut(i ? tk[i - 1] : shut) - cut(i < tk.length - 1 ? tk[i + 1] : shut));
+    if (/^[A-FHnmh]$/.test(k)) {
+      const hook = tail[k];
+      const L = Math.max(0, (hook !== undefined ? Math.max(hook, 1) : +b[k] || 0) - cut(i ? tk[i - 1] : shut) - cut(i < tk.length - 1 ? tk[i + 1] : shut));
       if (m) main = {x, y, a};
       const nx = x + L * Math.cos(a), ny = y + L * Math.sin(a);
-      lab.push({k, x: (x + nx) / 2, y: (y + ny) / 2, a}); x = nx; y = ny; P.push([x, y]);
-    } else if (/^~[A-Fr]$/.test(k)) {
-      const r = Math.max(1, half(k[1]) - d / 2), cx = x - r * Math.sin(a), cy = y + r * Math.cos(a), a0 = a - Math.PI / 2;
-      for (let j = 1; j <= 10; j++) P.push([cx + r * Math.cos(a0 + Math.PI * j / 10), cy + r * Math.sin(a0 + Math.PI * j / 10)]);
-      if (k[1] !== 'r') lab.push({k: k[1], x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), a: a + Math.PI / 2});
-      a += Math.PI; [x, y] = P[P.length - 1];
+      if (hook === undefined) lab.push({k, x: (x + nx) / 2, y: (y + ny) / 2, a}); x = nx; y = ny; P.push([x, y]);
+    } else if (/^-?~[A-FHr]$/.test(k)) {
+      const g = k[0] === '-' ? -1 : 1, w = k.slice(-1), r = Math.max(1, half(w) - d / 2), cx = x - g * r * Math.sin(a), cy = y + g * r * Math.cos(a), a0 = a - g * Math.PI / 2;
+      for (let j = 1; j <= 10; j++) P.push([cx + r * Math.cos(a0 + g * Math.PI * j / 10), cy + r * Math.sin(a0 + g * Math.PI * j / 10)]);
+      if (w !== 'r') lab.push({k: w, x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), a: a + Math.PI / 2});
+      a += g * Math.PI; [x, y] = P[P.length - 1];
     } else if (/^O[A-F]$/.test(k)) {
       const r = Math.max(1, ((+b[k[1]] || 0) - d) / 2); main = {x: 0, y: 0, a: 0}; P.length = 0;
       for (let j = 0; j <= 28; j++) P.push([r + r * Math.cos(Math.PI * 2 * j / 28), r + r * Math.sin(Math.PI * 2 * j / 28)]);
@@ -310,7 +443,7 @@ function outline(b, cfg) {
 }
 const AX = {'+X': [1, 0, 0], '-X': [-1, 0, 0], '+Y': [0, 1, 0], '-Y': [0, -1, 0], '+Z': [0, 0, 1], '-Z': [0, 0, -1]};
 /* Every placed bar of a mark, as centre lines in the building's X, Y, Z. */
-const undrawn = (b, cfg) => { const s = shapeOf(pad(b.shape), cfg); return s && s.path ? [...new Set((s.path.replace(/(^|\s)-?s(?=\s)/g, '$1DB').match(/[A-F]/g)))].sort().filter(k => !(+b[k] > 0)) : []; };
+const undrawn = (b, cfg) => { const s = shapeOf(pad(b.shape), cfg, b.sys); return s && s.path ? [...new Set((s.path.replace(/(^|\s)-?s(?=\s)/g, '$1DB').match(/[A-FH]/g)))].sort().filter(k => !(+b[k] > 0)) : []; };
 function place(b, cfg) {
   if (!b.placed || undrawn(b, cfg).length) return null;
   const o = outline(b, cfg), u = AX[b.dir || '+X'], v = AX[b.leg || '+Z'], w = AX[b.run || '+Y']; if (!o || !u || !v || !w) return null;
@@ -379,7 +512,7 @@ function coverCheck(bars, forms, cfg) {
       s.forEach((n, i) => { w = Math.min(w, bx.lo[i] - o[i], o[i] + n - bx.hi[i]); });
       if (w < c - 1) out.push({bar: b.id, form: f.id, cover: Math.round(w), need: c});
     } else {
-      const big = Math.max(...DIMS.slice(0, 6).map(k => +b[k] || 0)), room = Math.hypot(+f.L || 0, +f.W || 0, +f.H || 0);
+      const big = Math.max(...DIMS.slice(0, 7).map(k => +b[k] || 0)), room = Math.hypot(+f.L || 0, +f.W || 0, +f.H || 0);
       if (room && big > room) out.push({bar: b.id, form: f.id, big, room: Math.round(room)});
     }
   });
@@ -387,7 +520,7 @@ function coverCheck(bars, forms, cfg) {
 }
 
 /* ---- revisions ---- */
-const BAR_F = ['member', 'mark', 'layer', 'type', 'dia', 'members', 'each', 'shape', 'A', 'B', 'C', 'D', 'E', 'F', 'R', 'manual', 'placed', 'x', 'y', 'z', 'dir', 'leg', 'run', 'sp'];
+const BAR_F = ['member', 'mark', 'layer', 'type', 'dia', 'members', 'each', 'shape', 'A', 'B', 'C', 'D', 'E', 'F', 'H', 'R', 'sys', 'manual', 'placed', 'x', 'y', 'z', 'dir', 'leg', 'run', 'sp'];
 const FORM_F = ['name', 'L', 'W', 'H', 'cover', 'x', 'y', 'z'], SVC_F = ['name', 'kind', 'od', 'x1', 'y1', 'z1', 'x2', 'y2', 'z2'];
 const same = (a, b) => (a == null || a === false ? '' : String(a)) === (b == null || b === false ? '' : String(b));
 function diffList(old, now, fields, key) {
@@ -421,12 +554,12 @@ function staleCuts(bars, cfg) {
 const HEAD = [['member', /^(member|element|location|structure|component)/], ['members', /(no\.?|number|nos|qty).*(of)?.*(members?|elements?|mbrs?)/], ['each', /(no\.?|number|nos|bars?).*(in each|each|per)|per member/],
   ['total', /total\s*(no|number|bars|qty)|^(qty|quantity|no\.?|nos\.?|number)( of bars)?$/], ['len', /(cut|cutting|total|bar)?\s*length/], ['shape', /shape/], ['layer', /layer|position|^level/], ['type', /^(type|grade)$/],
   ['size', /type.*size|bar.*(size|dia)|^(size|dia|diameter|ø)/], ['mark', /mark|^b\.?m\.?$/], ['rev', /^rev/]];
-function readTable(rows) {
+function readTable(rows, sys) {
   const norm = x => String(x == null ? '' : x).trim().toLowerCase().replace(/\s+/g, ' ');
   let best = null;
   rows.slice(0, 40).forEach((r, i) => {
     const m = {};
-    r.forEach((c, k) => { const t = norm(c); if (!t) return; if (/^[a-fr]\s*(\(?mm\)?)?\*?$/.test(t)) { const L = t[0].toUpperCase(); if (m[L] === undefined) m[L] = k; return; } const h = HEAD.find(h => m[h[0]] === undefined && h[1].test(t)); if (h) m[h[0]] = k; });
+    r.forEach((c, k) => { const t = norm(c); if (!t) return; if (/^[a-fhr]\s*(\(?mm\)?)?\*?$/.test(t)) { const L = t[0].toUpperCase(); if (m[L] === undefined) m[L] = k; return; } const h = HEAD.find(h => m[h[0]] === undefined && h[1].test(t)); if (h) m[h[0]] = k; });
     const n = Object.keys(m).length; if (n >= 3 && (!best || n > best.n)) best = {i, m, n};
   });
   if (!best) return {bars: [], err: 'No heading row was found. The table needs headings such as Member, Bar mark, Size, No. of members, No. in each, Shape code, A, B, C.'};
@@ -435,18 +568,19 @@ function readTable(rows) {
     const g = k => m[k] === undefined ? '' : String(r[m[k]] == null ? '' : r[m[k]]).trim(), num = k => parseFloat(g(k).replace(/,/g, '')) || 0;
     if (g('member')) member = g('member');
     const s = parseSize(g('size') || g('type')); if (!s) { if (r.some(c => String(c == null ? '' : c).trim())) skipped++; return; }
-    const b = {member: member || 'Member 1', mark: g('mark'), layer: layerOf(g('layer')) || 'Other', type: s.type || (/^[A-Z]{1,3}$/i.test(g('type')) ? g('type').toUpperCase() : 'H'), dia: s.dia, members: num('members') || 1, each: num('each'), shape: pad(g('shape')) || '00'};
+    const tag = g('shape').match(/\((UK|SA|US)\)$/), y = tag ? {SA: 'ZA'}[tag[1]] || tag[1] : SYSTEMS[sys] ? sys : 'UK', code = pad(g('shape').replace(/\s*\((UK|SA|US)\)$/, '')) || SYSTEMS[y].straight;
+    const b = {member: member || 'Member 1', mark: g('mark'), layer: layerOf(g('layer')) || 'Other', type: s.type || (/^[A-Z]{1,3}$/i.test(g('type')) ? g('type').toUpperCase() : 'H'), dia: s.dia, members: num('members') || 1, each: num('each'), shape: /^straight$/i.test(code) ? SYSTEMS[y].straight : code}; if (y !== 'UK') b.sys = y;
     if (!b.each) b.each = Math.ceil(num('total') / b.members);
     if (!b.each) { skipped++; return; }
     DIMS.forEach(k => { if (num(k)) b[k] = num(k); });
     let L = num('len'); if (L && L < 60) L *= 1000; if (L) b.fileLen = Math.round(L);
-    if (b.shape === '00' && !b.A && L) b.A = b.fileLen;
-    if (!SHAPES[b.shape] || !DIMS.some(k => b[k])) { if (L) b.manual = b.fileLen; }
+    const one = y === 'US' ? 'B' : 'A'; if (b.shape === SYSTEMS[y].straight && !b[one] && L) b[one] = b.fileLen;
+    if (!SYSTEMS[y].shapes[b.shape] || !DIMS.some(k => b[k])) { if (L) b.manual = b.fileLen; }
     out.push(b);
   });
   return {bars: out, skipped};
 }
-function parseSize(t) { const m = String(t || '').match(/([A-Za-zØø]{0,3})\s*(50|40|32|25|20|16|12|10|8|6)(?!\d)/); return m ? {type: /ø/i.test(m[1]) ? '' : m[1].toUpperCase(), dia: +m[2]} : null; }
+function parseSize(t) { const u = String(t || '').match(/#\s?(\d+)/), k = u && US_SIZES.find(d => US_BARS[d][0] === '#' + u[1]); if (k) return {type: '', dia: k}; const m = String(t || '').match(/([A-Za-zØø]{0,3})\s*(50|40|32|25|20|16|12|10|8|6)(?!\d)/); return m ? {type: /ø/i.test(m[1]) ? '' : m[1].toUpperCase(), dia: +m[2]} : null; }
 function layerOf(t) { const m = String(t || '').match(/\b(B[1-4]|T[1-4]|links?|stirrups?|chairs?|starters?|V|H)\b/i); if (!m) return ''; const x = m[1].toLowerCase(); return /^[bt]\d/.test(x) ? x.toUpperCase() : /link|stir/.test(x) ? 'Link' : /chair/.test(x) ? 'Chair' : /start/.test(x) ? 'Starter' : x.toUpperCase(); }
 function readCSV(t) {
   const first = t.split('\n')[0], sep = first.includes('\t') ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ','), rows = [[]]; let c = '', q = false;
@@ -523,7 +657,17 @@ function legs(pts) {
   return {pts: p, len, turn, shut};
 }
 /* Which shape code a traced line is, with its dimensions. k turns drawing units into millimetres. */
-function recognise(pts, k) {
+function recognise(pts, k, sys) { return recode(trace(pts, k), sys); }
+/* The traced shape under another system's code and letters. A shape that system does not list is measured along the line. */
+const TO_ZA = {'00': '20', 11: '37', 15: '62', 21: '38', 23: '54', 26: '41', 41: '55', 44: '53', 46: '43', 51: '60', 99: '99'};
+const TO_US = {'00': ['Straight', {A: 'B'}], 21: ['117', {A: 'B', B: 'C', C: 'D'}], 23: ['120', {A: 'B', B: 'C', C: 'D'}], 26: ['131', {A: 'B', B: 'C', C: 'D', D: 'H'}], 44: ['137', {A: 'B', B: 'C', C: 'D', D: 'E', E: 'F'}]};
+function recode(o, sys) {
+  if (sys === 'ZA') { const n = Object.assign({}, o, {sys, shape: TO_ZA[o.shape]}); delete n.ask; if (o.shape === '11') { n.A = o.B; n.B = o.A; } if (o.shape === '51') { n.A = o.B; n.B = o.A; } return n; }
+  if (sys !== 'US') return o;
+  const t = TO_US[o.shape], n = {pts: o.pts, sum: o.sum, sys}; if (!t) return Object.assign(n, {shape: '99', manual: Math.ceil(o.sum / 25) * 25});
+  n.shape = t[0]; Object.keys(t[1]).forEach(k => { if (o[k]) n[t[1][k]] = o[k]; }); return n;
+}
+function trace(pts, k) {
   const g = legs(pts), L = g.len.map(x => Math.round(x * k / 5) * 5), t = g.turn, sq = x => Math.abs(Math.abs(x) - 90) <= 4, n = L.length, sum = Math.round(g.len.reduce((a, b) => a + b, 0) * k), opp = (a, b) => Math.sign(a) !== Math.sign(b) && Math.abs(Math.abs(a) - Math.abs(b)) <= 5;
   const D = (i, a) => Math.round(g.len[i] * k * Math.sin(Math.abs(a) * Math.PI / 180) / 5) * 5; let r = null;
   if (n === 1) r = {shape: '00', A: L[0]};
@@ -539,6 +683,6 @@ function recognise(pts, k) {
 }
 function lineDist(p, pts) { let m = Infinity; for (let i = 0; i + 1 < pts.length; i++) m = Math.min(m, segDist([p[0], p[1], 0], [p[0], p[1], 0], [pts[i][0], pts[i][1], 0], [pts[i + 1][0], pts[i + 1][1], 0]).d); return m; }
 
-const api = {SIZES, MASS, RADIUS, DIMS, ORDER, SHAPES, parse, shapeOf, pad, cutLength, limits, undrawn, PROJ, total, left, kg, sortBars, quantities, utilisation, planSize, planAll, sumPlan, outline, place, segDist, clashes, coverCheck, compare, staleCuts, readTable, readCSV, parseSize, layerOf, readNote, readLines, joinLines, legs, recognise, lineDist, BAR_F, FORM_F, SVC_F};
+const api = {SIZES, US_SIZES, SYSTEMS, sysOf, sizeName, bend, ownKey, MASS, RADIUS, DIMS, ORDER, SHAPES, parse, shapeOf, pad, cutLength, limits, undrawn, PROJ, total, left, kg, sortBars, quantities, utilisation, planSize, planAll, sumPlan, outline, place, segDist, clashes, coverCheck, compare, staleCuts, readTable, readCSV, parseSize, layerOf, readNote, readLines, joinLines, legs, recognise, lineDist, BAR_F, FORM_F, SVC_F};
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LFOS = api;
 })(typeof self !== 'undefined' ? self : this);
