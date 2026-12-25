@@ -12,44 +12,45 @@ const ORDER = ['B1', 'B2', 'B3', 'B4', 'Starter', 'V', 'H', 'Link', 'Chair', 'T4
 
 /* Shape library. f = length formula; f05 = the 2005 edition's formula where it differs.
    path = how to draw the bar: leg letters with the turn (degrees) between them. '*' marks the main leg,
-   's' is the slope given by the offset D over the sloping leg B, '~B' is a half circle of outside diameter B,
-   'OA' is a full circle. A code with no path has a length formula but no sketch yet. */
+   's' is the slope given by the offset D over the sloping leg B ('s:CA' uses C over A instead), '~B' is a half circle
+   of outside diameter B ('~r' uses the smallest bend radius), 'OA' is a full circle. A path that ends in a turn is a closed link.
+   A code with no path has a length formula but no sketch yet. */
 const SHAPES = {
   '00': {f: 'A', path: '*A'},
   '01': {f: 'A', path: '*A'},
   '11': {f: 'A+B-0.5r-d', path: '*A 90 B'},
   '12': {f: 'A+B-0.43R-1.2d', path: '*A 90 B', use: 'ABR'},
   '13': {f: 'A+0.57B+C-1.6d', path: '*A ~B C'},
-  '14': {f: 'A+C', f05: 'A+C-4d'},
-  '15': {f: 'A+C'},
+  '14': {f: 'A+C', f05: 'A+C-4d', path: '*C 180 -s:BA A'},
+  '15': {f: 'A+C', path: 'A s:BA *C'},
   '21': {f: 'A+B+C-r-2d', path: 'A 90 *B 90 C'},
-  '22': {f: 'A+B+0.57C+D-0.5r-2.6d', f05: 'A+B+C+D-1.5r-3d'},
+  '22': {f: 'A+B+0.57C+D-0.5r-2.6d', f05: 'A+B+C+D-1.5r-3d', path: 'A 90 *B ~C D'},
   '23': {f: 'A+B+C-r-2d', path: 'A 90 *B -90 C'},
-  '24': {f: 'A+B+C'},
-  '25': {f: 'A+B+E'},
+  '24': {f: 'A+B+C', path: '*A s B -s 90 C', use: 'ABCD'},
+  '25': {f: 'A+B+E', path: 'A s:CA *E s:DB B'},
   '26': {f: 'A+B+C', path: '*A s B -s C', use: 'ABCD'},
-  '27': {f: 'A+B+C-0.5r-d'},
-  '28': {f: 'A+B+C-0.5r-d'},
-  '29': {f: 'A+B+C', f05: 'A+B+C-r-2d'},
-  '31': {f: 'A+B+C+D-1.5r-3d'},
-  '32': {f: 'A+B+C+D-1.5r-3d'},
-  '33': {f: '2A+1.7B+2C-4d'},
-  '34': {f: 'A+B+C+E-0.5r-d'},
-  '35': {f: 'A+B+C+E-0.5r-d'},
-  '36': {f: 'A+B+C+D-r-2d'},
-  '41': {f: 'A+B+C+D+E-2r-4d', path: 'A 90 B -90 *C -90 D 90 E'},
-  '44': {f: 'A+B+C+D+E-2r-4d'},
+  '27': {f: 'A+B+C-0.5r-d', path: 'A -s:DA *B -90 C'},
+  '28': {f: 'A+B+C-0.5r-d', path: 'A -s:DA *B 90 C'},
+  '29': {f: 'A+B+C', f05: 'A+B+C-r-2d', path: '*A 180 -s B s C', use: 'ABCD'},
+  '31': {f: 'A+B+C+D-1.5r-3d', path: 'A 90 B 90 *C 90 D'},
+  '32': {f: 'A+B+C+D-1.5r-3d', path: 'A 90 B 90 *C -90 D'},
+  '33': {f: '2A+1.7B+2C-4d', path: '*A ~B A ~B'},
+  '34': {f: 'A+B+C+E-0.5r-d', path: 'A s B -s *C -90 E', use: 'ABCDE'},
+  '35': {f: 'A+B+C+E-0.5r-d', path: 'A s B -s *C 90 E', use: 'ABCDE'},
+  '36': {f: 'A+B+C+D-r-2d', path: 'D 90 C 90 *B s:EA A'},
+  '41': {f: 'A+B+C+D+E-2r-4d', path: 'A 90 B 90 *C 90 D 90 E'},
+  '44': {f: 'A+B+C+D+E-2r-4d', path: 'A -90 B 90 *C 90 D -90 E'},
   '46': {f: 'A+2B+C+E', path: 'A s B -s *C -s B s E', use: 'ABCDE'},
-  '47': {f: '', f05: '2A+B+2C+1.5r-3d'},
+  '47': {f: '', f05: '2A+B+2C+1.5r-3d', path: 'C ~r A 90 *B 90 A ~r C'},
   '48': {f: '2A+B+2C-r-2d', f05: ''},
   '51': {f: '2A+2B+2C-2.5r-5d', path: '*A 90 B 90 A 90 B'},
   '52': {f: '2A+2B+2C-1.5r-3d', f05: ''},
-  '56': {f: 'A+B+C+D+2E-1.5r-3d', f05: 'A+B+C+D+2E-2.5r-5d'},
-  '63': {f: '2A+3B+2C-3r-6d'},
-  '64': {f: 'A+B+C+2D+E+F-3r-6d'},
+  '56': {f: 'A+B+C+D+2E-1.5r-3d', f05: 'A+B+C+D+2E-2.5r-5d', path: '*A 180 -s:BD D s:BD C 90 B 90'},
+  '63': {f: '2A+3B+2C-3r-6d', path: '*B 90 A 90 B 90 A 90'},
+  '64': {f: 'A+B+C+2D+E+F-3r-6d', path: 'A 90 B 90 *C 90 D 90 E 90 D 90 F'},
   '67': {f: 'A'},
   '75': {f: 'pi(A-d)+B+25', f05: 'pi(A-d)+B', path: '*OA'},
-  '77': {f: 'C*pi*(A-d)'},
+  '77': {f: 'C*pi*(A-d)', use: 'ABC'},
   '98': {f: 'A+2B+C+D-2r-4d'},
   '99': {f: ''}
 };
@@ -107,10 +108,32 @@ function cutLength(b, cfg) {
   const v = {d, r: RADIUS[d]};
   DIMS.forEach(k => v[k] = +b[k] || 0);
   let raw;
-  try { raw = parse(s.f)(v); } catch (e) { return {len: 0, err: 'Formula: ' + e.message}; }
+  /* A helix with a pitch over a fifth of its diameter is measurably longer than its flat turns. */
+  const f = s.code === '77' && !s.own && v.B > v.A / 5 ? null : s.f;
+  try { raw = f ? parse(f)(v) : v.C * Math.hypot(Math.PI * (v.A - d), v.B); } catch (e) { return {len: 0, err: 'Formula: ' + e.message}; }
   if (!(raw > 0)) return {len: 0, err: 'The dimensions are too small for this shape'};
   const step = cfg && cfg.round !== undefined ? +cfg.round : 25;
   return {len: step > 0 ? Math.ceil(raw / step - 1e-9) * step : Math.round(raw), raw};
+}
+
+/* Dimensions too short to bend. PROJ: smallest end projection, [general, links]. ENDS: the free ends of each shape.
+   MID: legs between two square bends, which need 4d of straight bar. Advice only: it never changes a cutting length. */
+const PROJ = {6: [110, 110], 8: [115, 115], 10: [120, 130], 12: [125, 160], 16: [130, 210], 20: [190, 290], 25: [240, 365], 32: [305, 465], 40: [380, 580], 50: [475, 725]};
+const ENDS = {11: 'AB', 12: 'AB', 13: 'AC', 14: 'AC', 15: 'AC', 21: 'AC', 22: 'AD', 23: 'AC', 25: 'AB', 26: 'AC', 27: 'AC', 28: 'AC', 29: 'AC', 31: 'AD', 32: 'AD', 33: 'C', 34: 'AE', 35: 'AE', 36: 'AD', 41: 'AE', 44: 'AE', 46: 'AE', 47: 'C', 51: 'C', 56: 'E', 63: 'C', 64: 'AF', 98: 'CD'};
+const MID = {21: 'B', 23: 'B', 31: 'BC', 32: 'BC', 36: 'C', 41: 'BCD', 44: 'BCD', 51: 'AB', 63: 'AB'};
+function limits(b, cfg) {
+  const s = shapeOf(pad(b.shape), cfg), d = +b.dia, r = RADIUS[d], c = s && s.code, lo = {}, out = []; if (!s || s.own || !r) return out;
+  const min = (k, v) => lo[k] = Math.max(lo[k] || 0, v), v = k => +b[k] || 0;
+  [...(ENDS[c] || '')].forEach(k => min(k, PROJ[d][c === '51' || c === '63' ? 1 : 0]));
+  [...(MID[c] || '')].forEach(k => min(k, 2 * r + 6 * d));
+  if (c === '12' && v('R')) { min('R', r); min('A', v('R') + 6 * d); min('B', v('R') + 6 * d); }
+  if (c === '13') { min('B', 2 * (r + d)); min('A', v('B') / 2 + 5 * d); min('C', v('B') / 2 + 5 * d); }
+  if (c === '22') { min('C', 2 * (r + d)); min('D', v('C') / 2 + 5 * d); }
+  if (c === '33') { min('A', 12 * d + 30); min('B', 2 * (r + d)); min('C', v('B') / 2 + 5 * d); }
+  Object.keys(lo).sort().forEach(k => { if (v(k) && v(k) < lo[k] - 1e-9) out.push(k + ' is ' + v(k) + ', the least is ' + Math.ceil(lo[k])); });
+  const cap = {47: ['C', 'A'], 51: ['C', 'AB'], 63: ['C', 'AB'], 56: ['E', 'BC']}[c];
+  if (cap) [...cap[1]].forEach(k => { if (v(k) && v(cap[0]) > v(k)) out.push(cap[0] + ' is longer than ' + k); });
+  return out;
 }
 
 const total = b => (+b.members || 1) * (+b.each || 0);
@@ -258,36 +281,38 @@ function planAll(bars, offcuts, stock, cfg) {
 function outline(b, cfg) {
   const s = shapeOf(pad(b.shape), cfg); if (!s || !s.path) return null;
   const d = +b.dia || 0, tk = s.path.trim().split(/\s+/), P = [[0, 0]], lab = []; let a = 0, x = 0, y = 0, main = null;
-  const isLeg = t => /^\*?[A-F]$/.test(t || ''), right = t => /^-?90$/.test(t || '') ? d / 2 : 0;
-  const slope = () => { const B = +b.B || 1, D = +b.D || 0; return D > 0 && D < B ? Math.asin(D / B) : Math.PI / 6; };
+  const half = k => k === 'r' ? (RADIUS[d] || 14) + d : (+b[k] || 0) / 2;
+  const cut = t => /^-?90$/.test(t || '') ? d / 2 : /^~/.test(t || '') ? half(t[1]) : 0, end = tk[tk.length - 1];
+  const shut = /^(-?90|~[A-Fr])$/.test(end) ? end : s.path.trim() === '*A 90 B 90 A 90 B' ? '90' : '';
+  const slope = t => { const [, D, B] = t.match(/:(.)(.)$/) || [0, 'D', 'B'], q = +b[D] / +b[B]; return q > 0 && q < 1 ? Math.asin(q) : Math.PI / 6; };
   tk.forEach((t, i) => {
     const m = t[0] === '*', k = t.replace('*', '');
     if (/^[A-F]$/.test(k)) {
-      const shut = s.path.trim() === '*A 90 B 90 A 90 B' && (i === 0 || i === tk.length - 1) ? d / 2 : 0;
-      const L = Math.max(0, (+b[k] || 0) - (isLeg(tk[i - 2]) || i ? right(tk[i - 1]) : 0) - right(tk[i + 1]) - shut);
+      const L = Math.max(0, (+b[k] || 0) - cut(i ? tk[i - 1] : shut) - cut(i < tk.length - 1 ? tk[i + 1] : shut));
       if (m) main = {x, y, a};
       const nx = x + L * Math.cos(a), ny = y + L * Math.sin(a);
       lab.push({k, x: (x + nx) / 2, y: (y + ny) / 2, a}); x = nx; y = ny; P.push([x, y]);
-    } else if (/^~[A-F]$/.test(k)) {
-      const r = Math.max(1, ((+b[k[1]] || 0) - d) / 2), cx = x - r * Math.sin(a), cy = y + r * Math.cos(a), a0 = a - Math.PI / 2;
+    } else if (/^~[A-Fr]$/.test(k)) {
+      const r = Math.max(1, half(k[1]) - d / 2), cx = x - r * Math.sin(a), cy = y + r * Math.cos(a), a0 = a - Math.PI / 2;
       for (let j = 1; j <= 10; j++) P.push([cx + r * Math.cos(a0 + Math.PI * j / 10), cy + r * Math.sin(a0 + Math.PI * j / 10)]);
-      lab.push({k: k[1], x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), a: a + Math.PI / 2});
+      if (k[1] !== 'r') lab.push({k: k[1], x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), a: a + Math.PI / 2});
       a += Math.PI; [x, y] = P[P.length - 1];
     } else if (/^O[A-F]$/.test(k)) {
       const r = Math.max(1, ((+b[k[1]] || 0) - d) / 2); main = {x: 0, y: 0, a: 0}; P.length = 0;
       for (let j = 0; j <= 28; j++) P.push([r + r * Math.cos(Math.PI * 2 * j / 28), r + r * Math.sin(Math.PI * 2 * j / 28)]);
       lab.push({k: k[1], x: r, y: 0, a: 0});
-    } else if (k === 's') a += slope(); else if (k === '-s') a -= slope();
+    } else if (/^-?s/.test(k)) a += (k[0] === '-' ? -1 : 1) * slope(k);
     else if (/^-?\d+(\.\d+)?$/.test(k)) a += +k * Math.PI / 180;
   });
   main = main || {x: 0, y: 0, a: 0};
   const c = Math.cos(-main.a), n = Math.sin(-main.a), T = (px, py) => [(px - main.x) * c - (py - main.y) * n, (px - main.x) * n + (py - main.y) * c];
-  return {pts: P.map(p => T(p[0], p[1])), labels: lab.map(l => { const q = T(l.x, l.y); return {k: l.k, x: q[0], y: q[1], a: l.a - main.a}; }), bends: tk.some(t => /s$/.test(t)) || tk.length > 1};
+  return {pts: P.map(p => T(p[0], p[1])), labels: lab.map(l => { const q = T(l.x, l.y); return {k: l.k, x: q[0], y: q[1], a: l.a - main.a}; }), bends: tk.length > 1};
 }
 const AX = {'+X': [1, 0, 0], '-X': [-1, 0, 0], '+Y': [0, 1, 0], '-Y': [0, -1, 0], '+Z': [0, 0, 1], '-Z': [0, 0, -1]};
 /* Every placed bar of a mark, as centre lines in the building's X, Y, Z. */
+const undrawn = (b, cfg) => { const s = shapeOf(pad(b.shape), cfg); return s && s.path ? [...new Set((s.path.replace(/(^|\s)-?s(?=\s)/g, '$1DB').match(/[A-F]/g)))].sort().filter(k => !(+b[k] > 0)) : []; };
 function place(b, cfg) {
-  if (!b.placed) return null;
+  if (!b.placed || undrawn(b, cfg).length) return null;
   const o = outline(b, cfg), u = AX[b.dir || '+X'], v = AX[b.leg || '+Z'], w = AX[b.run || '+Y']; if (!o || !u || !v || !w) return null;
   const n = Math.min(+b.each || 1, 2000), out = [];
   for (let i = 0; i < n; i++) out.push(o.pts.map(p => [0, 1, 2].map(k => (+b['xyz'[k]] || 0) + u[k] * p[0] + v[k] * p[1] + w[k] * i * (+b.sp || 0))));
@@ -504,15 +529,16 @@ function recognise(pts, k) {
   if (n === 1) r = {shape: '00', A: L[0]};
   else if (g.shut && n === 4 && t.every(sq)) r = {shape: '51', A: Math.max(L[0], L[1]), B: Math.min(L[0], L[1]), ask: 'C'};
   else if (n === 2 && sq(t[0])) r = {shape: '11', A: Math.max(...L), B: Math.min(...L)};
-  else if (n === 2 && Math.abs(t[0]) < 86) r = {shape: '15', A: L[0], C: L[1]};
+  else if (n === 2 && Math.abs(t[0]) < 86) r = {shape: '15', A: L[0], B: D(0, t[0]), C: L[1]};
   else if (n === 3 && sq(t[0]) && sq(t[1])) r = {shape: t[0] * t[1] > 0 ? '21' : '23', A: L[0], B: L[1], C: L[2]};
   else if (n === 3 && opp(t[0], t[1]) && Math.abs(t[0]) < 86) r = {shape: '26', A: L[0], B: L[1], C: L[2], D: D(1, t[0])};
-  else if (n === 5 && t.every(sq) && opp(t[0], t[1]) && t[1] * t[2] > 0 && opp(t[2], t[3])) r = {shape: '41', A: L[0], B: L[1], C: L[2], D: L[3], E: L[4]};
+  else if (n === 5 && t.every(sq) && opp(t[0], t[1]) && t[1] * t[2] > 0 && opp(t[2], t[3])) r = {shape: '44', A: L[0], B: L[1], C: L[2], D: L[3], E: L[4]};
+  else if (n === 5 && t.every(x => sq(x) && x * t[0] > 0)) r = {shape: '41', A: L[0], B: L[1], C: L[2], D: L[3], E: L[4]};
   else if (n === 5 && t.every(x => Math.abs(x) < 86) && opp(t[0], t[1]) && t[1] * t[2] > 0 && opp(t[2], t[3]) && Math.abs(L[1] - L[3]) <= 0.05 * L[1]) r = {shape: '46', A: L[0], B: L[1], C: L[2], E: L[4], D: D(1, t[0])};
   return Object.assign({pts: g.pts, sum}, r || {shape: '99', manual: Math.ceil(sum / 25) * 25});
 }
 function lineDist(p, pts) { let m = Infinity; for (let i = 0; i + 1 < pts.length; i++) m = Math.min(m, segDist([p[0], p[1], 0], [p[0], p[1], 0], [pts[i][0], pts[i][1], 0], [pts[i + 1][0], pts[i + 1][1], 0]).d); return m; }
 
-const api = {SIZES, MASS, RADIUS, DIMS, ORDER, SHAPES, parse, shapeOf, pad, cutLength, total, left, kg, sortBars, quantities, utilisation, planSize, planAll, sumPlan, outline, place, segDist, clashes, coverCheck, compare, staleCuts, readTable, readCSV, parseSize, layerOf, readNote, readLines, joinLines, legs, recognise, lineDist, BAR_F, FORM_F, SVC_F};
+const api = {SIZES, MASS, RADIUS, DIMS, ORDER, SHAPES, parse, shapeOf, pad, cutLength, limits, undrawn, PROJ, total, left, kg, sortBars, quantities, utilisation, planSize, planAll, sumPlan, outline, place, segDist, clashes, coverCheck, compare, staleCuts, readTable, readCSV, parseSize, layerOf, readNote, readLines, joinLines, legs, recognise, lineDist, BAR_F, FORM_F, SVC_F};
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LFOS = api;
 })(typeof self !== 'undefined' ? self : this);

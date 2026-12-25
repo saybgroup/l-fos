@@ -50,7 +50,7 @@ test('clashes', () => {
   const c = L.clashes([b1, hit], [], cfg).list[0]; eq(c.hard, 5); eq(c.move, 11);
   const s = z => [{id: 'p', name: 'Pipe', od: 100, x1: 500, y1: -1000, z1: z, x2: 500, y2: 3000, z2: z}];
   eq(L.clashes([b1], s(0), cfg).list[0].hard, 5); const n = L.clashes([b1], s(70), cfg).list[0]; eq(n.hard, 0); eq(n.near, 5); eq(n.move, 13); eq(L.clashes([b1], s(90), cfg).list.length, 0);
-  eq(L.clashes([bar({id: 'x', shape: '44', A: 1, B: 1, C: 1, D: 1, E: 1})], [], cfg).skipped.length, 1);
+  eq(L.clashes([bar({id: 'x', shape: '48', A: 100, B: 100, C: 100})], [], cfg).skipped.length, 1);
 });
 test('a bent leg clashes, not just the main bar', () => {
   const u = bar({id: 'u', shape: '21', A: 200, B: 1000, C: 200}); const o = L.outline(u, cfg).pts; eq(o.length, 4); ok(Math.abs(o[0][1] - 192) < 1e-6 && Math.abs(o[3][1] - 192) < 1e-6 && Math.abs(o[2][0] - 984) < 1e-6);
@@ -77,3 +77,33 @@ test('shape recognition', () => {
   eq(s([[0, 0], [40, 0], [40, 20], [0, 20], [0, 0]]), '51,400,200,0,0,0'); eq(s([[0, 0], [100, 0], [130, 40], [200, 40]]), '26,1000,500,700,400,0');
   eq(s([[0, 0], [98, 0], [99.4, 0.6], [100, 2], [100, 50]]), '11,1000,500,0,0,0');
 });
+
+test('2005 lengths agree with a published detailing manual', () => {
+  const f = {'00': 'A', '01': 'A', 11: 'A+B-0.5r-d', 12: 'A+B-0.43R-1.2d', 13: 'A+0.57B+C-1.6d', 14: 'A+C-4d', 15: 'A+C', 21: 'A+B+C-r-2d', 22: 'A+B+C+D-1.5r-3d', 23: 'A+B+C-r-2d', 24: 'A+B+C', 25: 'A+B+E', 26: 'A+B+C', 27: 'A+B+C-0.5r-d', 28: 'A+B+C-0.5r-d', 29: 'A+B+C-r-2d', 31: 'A+B+C+D-1.5r-3d', 32: 'A+B+C+D-1.5r-3d', 33: '2A+1.7B+2C-4d', 34: 'A+B+C+E-0.5r-d', 35: 'A+B+C+E-0.5r-d', 36: 'A+B+C+D-r-2d', 41: 'A+B+C+D+E-2r-4d', 44: 'A+B+C+D+E-2r-4d', 46: 'A+2B+C+E', 47: '2A+B+2C+1.5r-3d', 51: '2(A+B+C)-2.5r-5d', 56: 'A+B+C+D+2E-2.5r-5d', 63: '2A+3B+2C-3r-6d', 64: 'A+B+C+2D+E+F-3r-6d', 67: 'A', 75: 'pi(A-d)+B', 77: 'C*pi(A-d)', 98: 'A+2B+C+D-2r-4d'};
+  const v = {A: 1013, B: 307, C: 211, D: 401, E: 503, F: 601, R: 97, r: 32, d: 16};
+  for (const c in f) ok(Math.abs(L.parse(L.shapeOf(c, {std: '2005'}).f)(v) - L.parse(f[c])(v)) < 1e-6, c);
+});
+test('helix pitch', () => {
+  eq(len({shape: '77', A: 500, B: 100, C: 10}).raw, len({shape: '77', A: 500, C: 10}).raw);
+  ok(Math.abs(len({shape: '77', A: 500, B: 150, C: 10}).raw - 10 * Math.sqrt((Math.PI * 484) ** 2 + 150 ** 2)) < 1e-6);
+});
+/* Centre-line length of a drawn shape with every bend rounded to the scheduling radius. */
+const swept = o => { const p = L.outline(o, cfg).pts, R = L.RADIUS[o.dia] + o.dia / 2; let s = 0; const a = []; for (let i = 0; i + 1 < p.length; i++) { s += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); a.push(Math.atan2(p[i + 1][1] - p[i][1], p[i + 1][0] - p[i][0])); } for (let i = 0; i + 1 < a.length; i++) { const t = Math.abs(Math.atan2(Math.sin(a[i + 1] - a[i]), Math.cos(a[i + 1] - a[i]))); if (t > 1.2 && t < 2) s -= R * (2 * Math.tan(t / 2) - t); } return s; };
+test('drawn shapes are as long as their formulas say', () => {
+  for (const o of [{shape: '11', A: 900, B: 400}, {shape: '13', A: 900, B: 300, C: 500}, {shape: '21', A: 400, B: 900, C: 300}, {shape: '22', A: 400, B: 900, C: 300, D: 400}, {shape: '23', A: 400, B: 900, C: 300}, {shape: '31', A: 400, B: 300, C: 900, D: 300}, {shape: '32', A: 400, B: 300, C: 900, D: 300}, {shape: '41', A: 300, B: 400, C: 900, D: 350, E: 250}, {shape: '44', A: 300, B: 400, C: 900, D: 350, E: 250}, {shape: '64', A: 700, B: 300, C: 900, D: 400, E: 350, F: 250}]) { o.dia = 16; ok(Math.abs(swept(o) - len(o).raw) < 12, o.shape + ' ' + swept(o) + ' ' + len(o).raw); }
+});
+test('closed links close and slopes reach their height', () => {
+  for (const o of [{shape: '33', A: 900, B: 300}, {shape: '63', A: 500, B: 300}, {shape: '51', A: 500, B: 300}]) { o.dia = 16; const p = L.outline(o, cfg).pts, z = p[p.length - 1]; ok(Math.hypot(z[0] - p[0][0], z[1] - p[0][1]) < 1e-6, o.shape); eq(Math.round(Math.max(...p.map(q => q[1])) - Math.min(...p.map(q => q[1]))), (o.shape === '63' ? 500 : 300) - 16); }
+  const h = o => { const p = L.outline(Object.assign({dia: 16}, o), cfg).pts.map(q => q[1]); return Math.round(Math.max(...p) - Math.min(...p)); };
+  eq(h({shape: '14', A: 500, B: 200, C: 600}), 200); eq(h({shape: '15', A: 500, B: 200, C: 600}), 200); eq(h({shape: '29', A: 900, B: 400, C: 500, D: 250}), 250); eq(h({shape: '25', A: 500, B: 500, C: 300, D: 280, E: 600}), 300);
+});
+test('hooks in is 41, hooks out is 44', () => {
+  const s = p => { const o = L.recognise(p, 10); return [o.shape, o.A, o.B, o.C, o.D, o.E].join(); };
+  eq(s([[30, 40], [0, 40], [0, 0], [100, 0], [100, 40], [70, 40]]), '41,300,400,1000,400,300'); eq(s([[-30, 40], [0, 40], [0, 0], [100, 0], [100, 40], [130, 40]]), '44,300,400,1000,400,300');
+  const y = c => L.outline({dia: 16, shape: c, A: 300, B: 400, C: 900, D: 400, E: 300}, cfg).pts.map(p => p[0]); ok(Math.abs(Math.min(...y('41'))) < 1e-6); ok(Math.min(...y('44')) < -200);
+});
+test('legs too short to bend', () => {
+  eq(L.limits({dia: 16, shape: '21', A: 130, B: 1000, C: 200}, cfg).length, 0); eq(L.limits({dia: 16, shape: '21', A: 125, B: 1000, C: 200}, cfg).join(), 'A is 125, the least is 130');
+  eq(L.limits({dia: 10, shape: '51', A: 400, B: 250, C: 120}, cfg).join(), 'C is 120, the least is 130'); eq(L.limits({dia: 10, shape: '51', A: 400, B: 125, C: 130}, cfg).join(), 'C is longer than B'); eq(L.limits({dia: 16, shape: '00', A: 50}, cfg).length, 0);
+});
+test('a sketch with a dimension missing is left out of the clash check', () => { const b = bar({id: 'x', shape: '26', A: 500, B: 300, C: 500}); eq(L.clashes([b], [], cfg).skipped.length, 1); eq(L.undrawn(b, cfg).join(), 'D'); eq(L.clashes([Object.assign(b, {D: 200})], [], cfg).skipped.length, 0); });
